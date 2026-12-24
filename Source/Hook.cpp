@@ -7,6 +7,7 @@
 #include "TaskbarValues.h"
 #include "TaskbarWindows.h"
 #include "FolderApps.h"
+#include "PanelEdge.h"
 #include "TrayMonitor.h"
 #include <shellapi.h>
 #include <shlobj.h>
@@ -193,13 +194,27 @@ HMONITOR FindSettingsMonitor(void* Settings)
     return Monitor ? Monitor : MonitorFromWindow(Taskbar, MONITOR_DEFAULTTONULL);
 }
 
+// The main taskbar also gives the hidden icons their direction. They can belong to another taskbar.
+bool FindHiddenIconsEdge(DWORD& Edge)
+{
+    if (ReadOpeningEdge(HiddenIconsEdge, Edge)) return true;
+    HWND Panel = FindWindowW(HiddenIconsClass, nullptr);
+    if (!Panel || !IsWindowVisible(Panel)) return false;
+    // An open panel keeps the focus until it closes. Only the menu of an icon takes it away before.
+    GUITHREADINFO Info = { sizeof(Info) };
+    if (GetForegroundWindow() == Panel || (GetGUIThreadInfo(0, &Info) && (Info.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE)))) return false;
+    return FindTaskbarEdge(MonitorFromWindow(Panel, MONITOR_DEFAULTTONEAREST), Edge);
+}
+
 // Sets the edge the taskbar content is laid out for.
 int SettingsLocationHook(void* Settings)
 {
     return SecondarySettings.Read(Settings, SettingEdge, [Settings]
     {
         DWORD Edge;
-        return FindEdge(FindSettingsMonitor(Settings), Edge) ? static_cast<int>(Edge) : OriginalSettingsLocation(Settings);
+        const HMONITOR Monitor = FindSettingsMonitor(Settings);
+        const bool Found = Monitor ? FindEdge(Monitor, Edge) : FindHiddenIconsEdge(Edge);
+        return Found ? static_cast<int>(Edge) : OriginalSettingsLocation(Settings);
     });
 }
 

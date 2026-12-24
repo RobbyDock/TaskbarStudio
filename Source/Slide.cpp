@@ -1,5 +1,6 @@
 #include "Slide.h"
 #include "FolderPlacement.h"
+#include "TaskbarWindows.h"
 #include <dwmapi.h>
 #include <cmath>
 #include <thread>
@@ -102,8 +103,8 @@ void SlidingWindow::Continue(int Slide)
 
 void SlidingWindow::KeepBehind(WINDOWPOS& Change) const
 {
-    // Also when the window gets the focus.
-    if (!Sliding || !IsWindow(Place.Taskbar)) return;
+    // Also when the window gets the focus. Behind a taskbar that is not on top it would end up under the apps.
+    if (!Sliding || !IsWindow(Place.Taskbar) || !IsOnTop(Place.Taskbar)) return;
     Change.hwndInsertAfter = Place.Taskbar;
     Change.flags &= ~SWP_NOZORDER;
 }

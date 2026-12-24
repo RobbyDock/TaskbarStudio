@@ -203,13 +203,14 @@ void FolderLinks::Update(const std::vector<Shortcut>& Folders, const std::vector
     }
 }
 
-void FolderLinks::RefreshPins() const
+void FolderLinks::RefreshPins(bool Clean) const
 {
     for (const std::wstring& Path : FindFiles(GetPinnedPath(), L"*.lnk"))
     {
         const auto Icon = IconPaths.find(ReadFolderLink(Path));
         if (Icon == IconPaths.end()) continue;
         SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, Path.c_str(), nullptr);
+        if (!Clean) continue;
         for (const std::wstring& Old : FindFiles(GetFolderPath(Icon->first), L"*.ico")) if (_wcsicmp(Old.c_str(), Icon->second.c_str()) != 0) DeleteFileW(Old.c_str());
     }
 }

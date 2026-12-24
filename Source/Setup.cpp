@@ -5,6 +5,7 @@
 #include "LoaderId.h"
 #include "StartRecord.h"
 #include <windows.h>
+#include <aclapi.h>
 #include <restartmanager.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -22,7 +23,8 @@ constexpr wchar_t UninstallKey[] = L"Software\\Microsoft\\Windows\\CurrentVersio
 constexpr wchar_t UninstallFile[] = L"Uninstall.exe";
 constexpr wchar_t AppFile[] = L"TaskbarStudio.exe";
 constexpr wchar_t HookFile[] = L"TaskbarStudioHook.dll";
-const wchar_t* const Files[] = { AppFile, HookFile, L"TaskbarStudioStart.dll" };
+constexpr wchar_t StartFile[] = L"TaskbarStudioStart.dll";
+const wchar_t* const Files[] = { AppFile, HookFile, StartFile };
 constexpr WORD FirstFileResource = 101;
 constexpr WORD LoaderResource = 104;
 
@@ -92,6 +94,33 @@ void EnsureExplorer()
     ShellExecuteW(nullptr, nullptr, L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+// Start, the quick settings and the calendar keep the add-on loaded and do not close when asked. Windows starts them again by itself.
+void EndPanelProcesses(DWORD Session)
+{
+    UINT Needed = 0;
+    UINT Count = 0;
+    DWORD Reasons = 0;
+    if (RmGetList(Session, &Needed, &Count, nullptr, &Reasons) != ERROR_MORE_DATA) return;
+    std::vector<RM_PROCESS_INFO> Users(Needed);
+    Count = Needed;
+    if (RmGetList(Session, &Needed, &Count, Users.data(), &Reasons) != ERROR_SUCCESS) return;
+    Users.resize(Count);
+    for (const RM_PROCESS_INFO& User : Users)
+    {
+        HANDLE Process = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, User.Process.dwProcessId);
+        if (!Process) continue;
+        wchar_t Path[MAX_PATH] = L"";
+        DWORD Length = MAX_PATH;
+        QueryFullProcessImageNameW(Process, 0, Path, &Length);
+        const wchar_t* Name = PathFindFileNameW(Path);
+        for (const wchar_t* Panel : { L"StartMenuExperienceHost.exe", L"ShellHost.exe", L"ShellExperienceHost.exe" })
+        {
+            if (_wcsicmp(Name, Panel) == 0 && TerminateProcess(Process, 0)) WaitForSingleObject(Process, 2000);
+        }
+        CloseHandle(Process);
+    }
+}
+
 // Explorer keeps the hook DLL loaded, so it restarts while the files change.
 bool ChangeFilesInUse(const std::vector<std::wstring>& Paths, bool (*Change)())
 {
@@ -104,6 +133,7 @@ bool ChangeFilesInUse(const std::vector<std::wstring>& Paths, bool (*Change)())
     const bool HadExplorer = FindWindowW(L"Shell_TrayWnd", nullptr) != nullptr;
     if (RmRegisterResources(Session, static_cast<UINT>(Names.size()), Names.data(), 0, nullptr, 0, nullptr) == ERROR_SUCCESS)
     {
+        EndPanelProcesses(Session);
         // A shutdown that fails can still have closed some programs.
         if (RmShutdown(Session, RmForceShutdown, nullptr) == ERROR_SUCCESS) Done = Change();
         RmRestart(Session, 0, nullptr);
@@ -137,12 +167,30 @@ bool WriteResource(WORD Id, const std::wstring& Path)
     return Done;
 }
 
+// Lets apps that run in a sandbox read and run a file, like the files in Program Files. The calendar of Windows is such an app.
+void ShareWithApps(const std::wstring& Path)
+{
+    BYTE Id[SECURITY_MAX_SID_SIZE];
+    DWORD Size = sizeof(Id);
+    PACL Old = nullptr;
+    PACL New = nullptr;
+    PSECURITY_DESCRIPTOR Descriptor = nullptr;
+    if (!CreateWellKnownSid(WinBuiltinAnyPackageSid, nullptr, Id, &Size)) return;
+    if (GetNamedSecurityInfoW(Path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &Old, nullptr, &Descriptor) != ERROR_SUCCESS) return;
+    EXPLICIT_ACCESSW Access = { GENERIC_READ | GENERIC_EXECUTE, GRANT_ACCESS, NO_INHERITANCE };
+    BuildTrusteeWithSidW(&Access.Trustee, Id);
+    if (SetEntriesInAclW(1, &Access, Old, &New) == ERROR_SUCCESS) SetNamedSecurityInfoW(const_cast<PWSTR>(Path.c_str()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, New, nullptr);
+    LocalFree(New);
+    LocalFree(Descriptor);
+}
+
 bool CopyFiles()
 {
     for (WORD Index = 0; Index < ARRAYSIZE(Files); Index++)
     {
         if (!WriteResource(FirstFileResource + Index, Target + L"\\" + Files[Index])) return false;
     }
+    ShareWithApps(Target + L"\\" + StartFile);
     return true;
 }
 
@@ -276,7 +324,7 @@ void AddToInstalledApps()
     SetText(L"UninstallString", L"\"" + Uninstaller + L"\" /uninstall");
     SetText(L"QuietUninstallString", L"\"" + Uninstaller + L"\" /uninstall /quiet");
     ULONGLONG Size = 0;
-    for (const wchar_t* File : { AppFile, HookFile, L"TaskbarStudioStart.dll", LoaderFile, UninstallFile })
+    for (const wchar_t* File : { AppFile, HookFile, StartFile, LoaderFile, UninstallFile })
     {
         WIN32_FILE_ATTRIBUTE_DATA Data;
         if (GetFileAttributesExW((Target + L"\\" + File).c_str(), GetFileExInfoStandard, &Data)) Size += Data.nFileSizeLow;

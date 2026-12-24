@@ -45,6 +45,9 @@ enum class MediaPart { Card, Toggle, Next };
 // The parts of the tray on a taskbar. Scroll is the mouse wheel on any of them.
 enum class TrayPart { HiddenIcons, QuickSettings, Scroll };
 
+// Gets the arrow for the hidden icons in the area of a tray tile.
+RECT GetTrayArrow(const RECT& Tile, bool Vertical, int Dpi);
+
 struct ShelfIcon
 {
     HWND Window;

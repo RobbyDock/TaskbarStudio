@@ -2,19 +2,20 @@
 #include "Actions.h"
 #include "FolderPlacement.h"
 #include "TaskbarSpace.h"
+#include "PanelEdge.h"
 
 namespace
 {
-constexpr wchar_t QuickSettingsClass[] = L"ControlCenterWindow";
-constexpr wchar_t HiddenIconsClass[] = L"TopLevelWindowForOverflowXamlIsland";
-constexpr int Distance = 12;
 // Windows puts a panel at the main taskbar while it opens.
 constexpr UINT HoldTime = 1000;
+// The hidden icons know their edge this long after they show. Then the main taskbar must get its own edge again.
+constexpr UINT EdgeTime = 80;
 
 const wchar_t* HeldClass;
 FolderPlace HeldPlace;
 HWINEVENTHOOK Hook;
 UINT_PTR Timer;
+UINT_PTR EdgeTimer;
 
 RECT GetWantedArea(HWND Window)
 {
@@ -24,7 +25,8 @@ RECT GetWantedArea(HWND Window)
     GetWindowRect(HeldPlace.Taskbar, &Taskbar);
     const SIZE Size = { Area.right - Area.left, Area.bottom - Area.top };
     if (HeldClass == QuickSettingsClass) return PlacePanelAtCorner(Size, HeldPlace.Monitor, Taskbar, HeldPlace.Edge);
-    return PlaceBesideTile(HeldPlace.Tile, HeldPlace.Monitor, HeldPlace.Edge, Size, MulDiv(Distance, HeldPlace.Dpi, 96));
+    // The window of the hidden icons has its own margin.
+    return PlaceBesideTile(HeldPlace.Tile, HeldPlace.Monitor, HeldPlace.Edge, Size, 0);
 }
 
 void MovePanel()
@@ -37,10 +39,18 @@ void MovePanel()
     SetWindowPos(Window, nullptr, Wanted.left, Wanted.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
 }
 
-void CALLBACK OnWindowEvent(HWINEVENTHOOK, DWORD, HWND Window, LONG Object, LONG, DWORD, DWORD)
+void CALLBACK ReleaseEdge(HWND, UINT, UINT_PTR, DWORD)
+{
+    KillTimer(nullptr, EdgeTimer);
+    EdgeTimer = 0;
+    ClearOpeningEdge(HiddenIconsEdge);
+}
+
+void CALLBACK OnWindowEvent(HWINEVENTHOOK, DWORD Event, HWND Window, LONG Object, LONG, DWORD, DWORD)
 {
     wchar_t Name[64] = L"";
     if (Object != OBJID_WINDOW || !Window || !GetClassNameW(Window, Name, ARRAYSIZE(Name)) || wcscmp(Name, HeldClass) != 0) return;
+    if (Event == EVENT_OBJECT_SHOW && HeldClass == HiddenIconsClass) EdgeTimer = SetTimer(nullptr, EdgeTimer, EdgeTime, ReleaseEdge);
     MovePanel();
 }
 
@@ -48,6 +58,8 @@ void CALLBACK Release(HWND, UINT, UINT_PTR, DWORD)
 {
     KillTimer(nullptr, Timer);
     UnhookWinEvent(Hook);
+    ClearOpeningEdge(QuickSettingsEdge);
+    ClearOpeningEdge(HiddenIconsEdge);
     Timer = 0;
     Hook = nullptr;
 }
@@ -59,6 +71,7 @@ void HoldPanel(const wchar_t* Class, const FolderPlace& Place)
     HeldPlace = Place;
     if (!Hook) Hook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_LOCATIONCHANGE, nullptr, OnWindowEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     Timer = SetTimer(nullptr, Timer, HoldTime, Release);
+    SetOpeningEdge(Class == QuickSettingsClass ? QuickSettingsEdge : HiddenIconsEdge, Place.Edge);
     MovePanel();
 }
 

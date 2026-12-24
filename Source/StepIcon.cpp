@@ -17,6 +17,15 @@ namespace
 constexpr ULONGLONG KeepTime = 60 * 60 * 1000;
 constexpr size_t MaxKept = 1000;
 
+struct KeptIcon
+{
+    std::vector<DWORD> Pixels;
+    ULONGLONG Time;
+};
+
+std::mutex Lock;
+std::map<std::pair<std::wstring, int>, KeptIcon> Kept;
+
 using ItemPointer = Microsoft::WRL::ComPtr<IShellItem2>;
 
 // Gets the icon that Windows shows for an item. Returns an empty picture when that fails.
@@ -90,13 +99,6 @@ std::vector<DWORD> ReadStepIcon(const std::wstring& Step, int Size)
 
 std::vector<DWORD> LoadStepIcon(const std::wstring& Step, int Size)
 {
-    struct KeptIcon
-    {
-        std::vector<DWORD> Pixels;
-        ULONGLONG Time;
-    };
-    static std::mutex Lock;
-    static std::map<std::pair<std::wstring, int>, KeptIcon> Kept;
     const std::pair Key(Step, Size);
     const ULONGLONG Now = GetTickCount64();
     {
@@ -110,6 +112,12 @@ std::vector<DWORD> LoadStepIcon(const std::wstring& Step, int Size)
     if (Kept.size() >= MaxKept) Kept.clear();
     Kept[Key] = { Pixels, Now };
     return Pixels;
+}
+
+void ForgetStepIcons()
+{
+    const std::lock_guard Guard(Lock);
+    Kept.clear();
 }
 
 std::vector<DWORD> LoadShortcutIcon(const Shortcut& Item, int Size)

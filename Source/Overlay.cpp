@@ -97,7 +97,7 @@ struct BarTile
     RECT Area = {};
     BarKind Kind = BarKind::Media;
     bool Vertical = false;
-    bool OnRight = false;
+    bool TopOrRight = false;
     int Hover = -1;
     std::wstring Drawn;
     std::shared_ptr<const std::vector<DWORD>> Cover;
@@ -751,7 +751,7 @@ void DrawTray(BarTile& Entry, int Dpi)
     [&](const Surface& Target, TextPainter& Painter)
     {
         // The arrow points away from the edge of the display, like the one of Windows.
-        Painter.Draw(Entry.Vertical ? (Entry.OnRight ? L"\uE76B" : L"\uE76C") : L"\uE70E", Parts[0], Target.Scale(12), Color, 1, IconFont);
+        Painter.Draw(Entry.Vertical ? (Entry.TopOrRight ? L"\uE76B" : L"\uE76C") : (Entry.TopOrRight ? L"\uE70D" : L"\uE70E"), Parts[0], Target.Scale(12), Color, 1, IconFont);
         const int Sign = Target.Scale(Entry.Vertical ? TrayCell : TraySign);
         RECT Area = Parts[1];
         if (!Entry.Vertical) Area.left += Target.Scale(4);
@@ -1012,13 +1012,13 @@ BarTile* AddBarTile(std::map<HWND, BarTile>& All, HWND Taskbar, BarKind Kind)
     return &Entry;
 }
 
-void PlaceBarTile(BarTile& Entry, const RECT& Area, bool Vertical, bool OnRight, int Dpi)
+void PlaceBarTile(BarTile& Entry, const RECT& Area, bool Vertical, bool TopOrRight, int Dpi)
 {
-    if (!EqualRect(&Area, &Entry.Area) || Entry.OnRight != OnRight)
+    if (!EqualRect(&Area, &Entry.Area) || Entry.TopOrRight != TopOrRight)
     {
         Entry.Area = Area;
         Entry.Vertical = Vertical;
-        Entry.OnRight = OnRight;
+        Entry.TopOrRight = TopOrRight;
         Entry.Drawn.clear();
         SetWindowPos(Entry.Window, HWND_TOP, Area.left, Area.top, Area.right - Area.left, Area.bottom - Area.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
@@ -1026,7 +1026,7 @@ void PlaceBarTile(BarTile& Entry, const RECT& Area, bool Vertical, bool OnRight,
 }
 
 // Shows the parked windows after the folders. Returns the length that they use.
-int UpdateShelfTile(HWND Taskbar, ShelfTile Wanted, bool Vertical, bool OnRight, const RECT& Client, int Dpi, int FolderLength)
+int UpdateShelfTile(HWND Taskbar, ShelfTile Wanted, bool Vertical, bool TopOrRight, const RECT& Client, int Dpi, int FolderLength)
 {
     int Cell = MulDiv(TileLength, Dpi, 96);
     {
@@ -1055,12 +1055,12 @@ int UpdateShelfTile(HWND Taskbar, ShelfTile Wanted, bool Vertical, bool OnRight,
     SetWindowLongPtrW(Entry->Window, GWLP_USERDATA, MAKELONG(Cell, Entry->Shelf.Slot));
     const int Needed = Gap + Count * Cell;
     Start += FolderLength;
-    PlaceBarTile(*Entry, Vertical ? RECT{ 0, Start, Client.right, Start + Needed } : RECT{ Start, 0, Start + Needed, Client.bottom }, Vertical, OnRight, Dpi);
+    PlaceBarTile(*Entry, Vertical ? RECT{ 0, Start, Client.right, Start + Needed } : RECT{ Start, 0, Start + Needed, Client.bottom }, Vertical, TopOrRight, Dpi);
     return Needed;
 }
 
 // Shows a tile at the end of the free space, before the Taken part. Returns the length that it uses.
-int UpdateBarTile(std::map<HWND, BarTile>& All, HWND Taskbar, BarKind Kind, int Needed, bool Vertical, bool OnRight, const RECT& Client, int Dpi, int FolderLength, int Taken)
+int UpdateBarTile(std::map<HWND, BarTile>& All, HWND Taskbar, BarKind Kind, int Needed, bool Vertical, bool TopOrRight, const RECT& Client, int Dpi, int FolderLength, int Taken)
 {
     const int Margin = MulDiv(StripMargin, Dpi, 96);
     const int End = Needed ? FindSpace(Taskbar, Vertical ? Client.bottom : Client.right, Needed + 2 * Margin + FolderLength + Taken, Dpi).second : -1;
@@ -1074,7 +1074,7 @@ int UpdateBarTile(std::map<HWND, BarTile>& All, HWND Taskbar, BarKind Kind, int 
     // The tray sits as close to the clock as the one of Windows.
     const int Gap = Kind == BarKind::Tray ? MulDiv(TrayGap, Dpi, 96) : Margin;
     const int Start = End - Taken - Gap - Needed;
-    PlaceBarTile(*Entry, Vertical ? RECT{ 0, Start, Client.right, Start + Needed } : RECT{ Start, 0, Start + Needed, Client.bottom }, Vertical, OnRight, Dpi);
+    PlaceBarTile(*Entry, Vertical ? RECT{ 0, Start, Client.right, Start + Needed } : RECT{ Start, 0, Start + Needed, Client.bottom }, Vertical, TopOrRight, Dpi);
     return Needed + Gap;
 }
 
@@ -1236,9 +1236,9 @@ void UpdateOverlays()
         const int Dpi = static_cast<int>(GetDpiForWindow(Taskbar));
         const int OnlyFolders = UpdateTiles(Taskbar, Used.Folders ? WantedFolders : std::vector<FolderTile>(), Vertical, Client, Dpi);
         const auto Shelf = std::find_if(WantedShelves.begin(), WantedShelves.end(), [&](const ShelfTile& Item) { return Item.Monitor == Monitor; });
-        const int FolderLength = OnlyFolders + UpdateShelfTile(Taskbar, Shelf == WantedShelves.end() ? ShelfTile{ Monitor } : *Shelf, Vertical, Edge == 2, Client, Dpi, OnlyFolders);
-        const int TrayLength = UpdateBarTile(TrayTiles, Taskbar, BarKind::Tray, GetTrayLength(Used.Tray, Vertical, Dpi), Vertical, Edge == 2, Client, Dpi, FolderLength, 0);
-        const int BarLength = TrayLength + UpdateBarTile(MediaTiles, Taskbar, BarKind::Media, GetMediaLength(Used.Media, Vertical, Dpi), Vertical, Edge == 2, Client, Dpi, FolderLength, TrayLength);
+        const int FolderLength = OnlyFolders + UpdateShelfTile(Taskbar, Shelf == WantedShelves.end() ? ShelfTile{ Monitor } : *Shelf, Vertical, Edge == 1 || Edge == 2, Client, Dpi, OnlyFolders);
+        const int TrayLength = UpdateBarTile(TrayTiles, Taskbar, BarKind::Tray, GetTrayLength(Used.Tray, Vertical, Dpi), Vertical, Edge == 1 || Edge == 2, Client, Dpi, FolderLength, 0);
+        const int BarLength = TrayLength + UpdateBarTile(MediaTiles, Taskbar, BarKind::Media, GetMediaLength(Used.Media, Vertical, Dpi), Vertical, Edge == 1 || Edge == 2, Client, Dpi, FolderLength, TrayLength);
         if (Covered) for (auto* All : { &MediaTiles, &TrayTiles, &ShelfTiles }) if (const auto Entry = All->find(Taskbar); Entry != All->end()) SetWindowPos(Entry->second.Window, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         if (Covered && OnlyFolders) for (const Tile& Entry : Tiles[Taskbar]) SetWindowPos(Entry.Window, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         const auto Found = Overlays.find(Taskbar);
@@ -1480,6 +1480,13 @@ void SetOverlayMedia(const MediaState& State, HWND Owner, UINT Message)
     Refresh();
     // The free space may not be known yet.
     if (Started && SpaceEvent) SetEvent(SpaceEvent);
+}
+
+RECT GetTrayArrow(const RECT& Tile, bool Vertical, int Dpi)
+{
+    RECT Arrow = GetTrayParts(Tile.right - Tile.left, Tile.bottom - Tile.top, Vertical, Dpi)[0];
+    OffsetRect(&Arrow, Tile.left, Tile.top);
+    return Arrow;
 }
 
 void SetOverlayTray(HWND Owner, UINT Message)

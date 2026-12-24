@@ -150,7 +150,7 @@ The main display uses the normal Windows settings, so the Settings app and Taskb
 - `TaskbarStudio.exe` is the tray icon and the window. It also draws the folders and the other extras.
 - `TaskbarStudioHook.dll` runs inside Explorer and gives each taskbar its own settings.
 - `TaskbarStudioLoader.dll` lets Explorer load the part above when it starts, so your taskbars are right before the app runs.
-- `TaskbarStudioStart.dll` runs inside Start and places it next to the right taskbar.
+- `TaskbarStudioStart.dll` runs inside Start, quick settings and the calendar, so that each one opens from the right taskbar.
 - `TaskbarStudioSetup.exe` installs the app for the current user and removes it again.
 
 If the taskbar files don't match what the app expects, it changes nothing. After each change it checks that the taskbars really moved, and tells you when they didn't.

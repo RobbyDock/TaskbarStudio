@@ -14,6 +14,7 @@
 #include "MediaCard.h"
 #include "MenuState.h"
 #include "Overlay.h"
+#include "PanelLink.h"
 #include "RetryDelay.h"
 #include "SavedState.h"
 #include "SettingsStore.h"
@@ -86,7 +87,8 @@ constexpr DWORD RebuildTime = 2000;
 constexpr DWORD ButtonTime = 700;
 constexpr int MenuAttemptLimit = 5;
 constexpr UINT FolderInterval = 120;
-constexpr UINT PinDelay = 8000;
+// Explorer can lose the icons of the pinned folders while Windows signs in, so it is asked more than once.
+constexpr UINT PinDelays[] = { 8000, 30000, 120000 };
 constexpr UINT StateInterval = 2000;
 constexpr int WatchedActions[] = { ActionMute, ActionMuteMicrophone, ActionHiddenFiles, ActionExtensions, ActionDesktopIcons };
 constexpr ULONGLONG FolderHoverTime = 400;
@@ -199,6 +201,7 @@ SettingsStore Store;
 ShortcutStore UserShortcuts;
 ShortcutStore UserFolders;
 FolderLinks Links;
+size_t PinRefreshes;
 Microsoft::WRL::ComPtr<IUIAutomation> TaskbarReader;
 std::wstring StatusText;
 HICON TrayIcon;
@@ -1779,9 +1782,26 @@ void ShowTrayMenu()
     else if (Command == CommandExit) DestroyWindow(MainWindow);
 }
 
+void StartPinRefresh()
+{
+    PinRefreshes = 0;
+    SetTimer(MainWindow, PinTimer, PinDelays[0], nullptr);
+}
+
+// Loads the folder icons again, because the first ones can be placeholders.
+void RefreshPinnedFolders()
+{
+    KillTimer(MainWindow, PinTimer);
+    const bool Last = ++PinRefreshes >= ARRAYSIZE(PinDelays);
+    ForgetStepIcons();
+    UpdateFolders();
+    Links.RefreshPins(Last);
+    if (!Last) SetTimer(MainWindow, PinTimer, PinDelays[PinRefreshes], nullptr);
+}
+
 void OnExplorerStarted()
 {
-    SetTimer(MainWindow, PinTimer, PinDelay, nullptr);
+    StartPinRefresh();
     AddTrayIcon();
     MenuAttempts = 0;
     PlacesCorrected = false;
@@ -1914,7 +1934,10 @@ LRESULT CALLBACK WindowProcedure(HWND Window, UINT Message, WPARAM WParam, LPARA
         if (!IsWindow(Tile) || !GetWindowRect(Tile, &Place.Tile) || !FillPlace(GetAncestor(Tile, GA_ROOT), Place)) return 0;
         switch (static_cast<TrayPart>(LOWORD(WParam)))
         {
-        case TrayPart::HiddenIcons: ToggleHiddenIcons(Place); break;
+        case TrayPart::HiddenIcons:
+            Place.Tile = GetTrayArrow(Place.Tile, Place.Edge % 2 == 0, Place.Dpi);
+            ToggleHiddenIcons(Place);
+            break;
         case TrayPart::QuickSettings: ToggleQuickSettings(Place); break;
         case TrayPart::Scroll: ScrollVolumeOn(MonitorFromWindow(Place.Taskbar, MONITOR_DEFAULTTONEAREST), static_cast<short>(HIWORD(WParam))); break;
         }
@@ -1945,13 +1968,7 @@ LRESULT CALLBACK WindowProcedure(HWND Window, UINT Message, WPARAM WParam, LPARA
     case WM_TIMER:
         if (WParam == AutoHideTimer) UpdateAutoHide();
         else if (WParam == FolderTimer) WatchFolderDrag();
-        else if (WParam == PinTimer)
-        {
-            KillTimer(Window, PinTimer);
-            // The first icons can be placeholders, because Windows was still starting.
-            UpdateFolders();
-            Links.RefreshPins();
-        }
+        else if (WParam == PinTimer) RefreshPinnedFolders();
         else if (WParam == StateTimer) ShareMenu();
         else if (WParam == FocusTimer)
         {
@@ -2136,11 +2153,12 @@ int WINAPI wWinMain(HINSTANCE CurrentInstance, HINSTANCE, PWSTR CommandLine, int
     }
     if (Support == WindowsSupport::Ready) WatchExplorer(ExplorerModule, MainWindow, ExplorerMessage);
     if (!ConnectStartMenu(StartModule, MainWindow, StartExitMessage)) SetTimer(MainWindow, StartTimer, StartDelay, nullptr);
+    ConnectPanels(StartModule);
     OpenSiteIcons(DataFolder + L"\\Icons", MainWindow, SiteIconMessage);
     UpdateMouse();
     UpdateExtras();
     UpdateFolders();
-    SetTimer(MainWindow, PinTimer, PinDelay, nullptr);
+    StartPinRefresh();
     if (FolderId) OpenFolder(FolderId);
     else if (!wcsstr(CommandLine, BackgroundArgument)) OpenSettings();
     RunMessageLoop();

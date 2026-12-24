@@ -20,6 +20,8 @@ inline std::vector<HWND> FindTaskbars()
     return Windows;
 }
 
+inline bool IsOnTop(HWND Window) { return (GetWindowLongW(Window, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; }
+
 inline DWORD GetTaskbarEdge(const RECT& Monitor, const RECT& Taskbar)
 {
     return FindNearestEdge(Monitor, { (Taskbar.left + Taskbar.right) / 2, (Taskbar.top + Taskbar.bottom) / 2 });

@@ -38,8 +38,8 @@ public:
     // Writes the shortcut file and icon of each button. Looks has the same order.
     void Update(const std::vector<Shortcut>& Buttons, const std::vector<ButtonLook>& Looks, COLORREF Dot);
 
-    // Makes Explorer read the icons again after it starts, and deletes the ones that nothing uses.
-    void RefreshPins() const;
+    // Makes Explorer read the icons again after it starts. Clean also deletes the ones that nothing uses.
+    void RefreshPins(bool Clean) const;
 
     // Gets the buttons that the user placed between the icons.
     const std::set<int>& GetPlaced() const { return Placed; }
