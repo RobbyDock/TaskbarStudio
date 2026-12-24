@@ -158,6 +158,8 @@ void ChangesToTheFileShowUp()
     int Value = 0;
     Store.WriteValue(L"Monitors", L"Display", 1);
     CHECK(Store.ReadValue(L"monitors", L"DISPLAY", 3, Value) && Value == 1);
+    // Two changes in the same clock tick have the same file time.
+    Sleep(50);
     WritePrivateProfileStringW(L"Monitors", L"Display", L"2", Path.c_str());
     WritePrivateProfileStringW(L"Sound", L"Display", L"\"A = B\"", Path.c_str());
     Sleep(150);
