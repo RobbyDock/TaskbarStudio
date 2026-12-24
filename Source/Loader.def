@@ -1,0 +1,4 @@
+LIBRARY TaskbarStudioLoader
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

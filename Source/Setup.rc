@@ -1,0 +1,35 @@
+#include <winver.h>
+#include "Version.h"
+
+// The program files travel inside the installer. The numbers match Files in Setup.cpp.
+101 RCDATA "../Build/TaskbarStudio.exe"
+102 RCDATA "../Build/TaskbarStudioHook.dll"
+103 RCDATA "../Build/TaskbarStudioStart.dll"
+104 RCDATA "../Build/TaskbarStudioLoader.dll"
+
+1 ICON "App.ico"
+
+1 VERSIONINFO
+FILEVERSION AppVersionNumbers
+PRODUCTVERSION AppVersionNumbers
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Taskbar Studio contributors"
+            VALUE "FileDescription", "Taskbar Studio setup"
+            VALUE "FileVersion", AppVersionText
+            VALUE "LegalCopyright", "MIT license"
+            VALUE "OriginalFilename", "TaskbarStudioSetup.exe"
+            VALUE "ProductName", "Taskbar Studio"
+            VALUE "ProductVersion", AppVersionText
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

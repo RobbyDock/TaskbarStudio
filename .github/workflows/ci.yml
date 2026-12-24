@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: cmd
+        run: Build.cmd
+      - name: Test
+        shell: cmd
+        run: Test.cmd
+      - name: Measure line coverage
+        shell: pwsh
+        run: |
+          choco install opencppcoverage --no-progress -y
+          & "$env:ProgramFiles\OpenCppCoverage\OpenCppCoverage.exe" --sources "$pwd\Source" --export_type "html:Build\Coverage" -- Build\Tests.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: Build/Coverage

@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}html,body{margin:0;background:transparent;overflow:hidden}
+body{font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+#Stage{position:relative;overflow:hidden;background:#08080b}
+.glyph,.caption{font-family:"Segoe Fluent Icons";line-height:1;font-style:normal;font-weight:400}
+.app{display:block;flex:none}
+.tile{display:inline-flex;flex-wrap:wrap;align-content:center;justify-content:center;flex:none}
+.tile .app{display:block;flex:none}
+.start{display:inline-grid;grid-template-columns:1fr 1fr;gap:1.5px}.start i{background:linear-gradient(135deg,#7fd6ff,#2f8cff);border-radius:1.5px}
+.wall{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bar{position:absolute;background:rgba(32,32,34,.86);backdrop-filter:blur(40px) saturate(1.4);overflow:hidden}.bar.light{background:rgba(243,243,246,.86);color:#1b1b1f}
+.fill{position:absolute;inset:0}
+.slot{position:absolute;display:grid;place-items:center;overflow:hidden}.slot>*{grid-area:1/1}
+.slot b{width:36px;height:36px;border-radius:6px;background:rgba(255,255,255,.12)}
+.slot u{position:absolute;background:#9a9aa2;border-radius:2px}
+.slot u.left,.slot u.right{width:3px;height:14px;top:calc(50% - 7px)}.slot u.left{left:3px}.slot u.right{right:3px}
+.slot u.top,.slot u.bottom{height:3px;width:14px;left:calc(50% - 7px)}.slot u.top{top:3px}.slot u.bottom{bottom:3px}
+.tray{position:absolute;display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.clock{font-size:11px;line-height:15px;text-align:right}
+.strip{display:flex;align-items:center}.reading{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:13px}
+.reading small{font-size:9px;opacity:.7;line-height:11px}.reading strong{font-size:12px;font-weight:600}
+.window{position:absolute;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 18px 44px rgba(0,0,0,.5)}.window img{display:block}
+.flyout{border-radius:8px;background:#2b2b2e;border:1px solid rgba(255,255,255,.11);box-shadow:0 14px 36px rgba(0,0,0,.5);font-size:13.5px;overflow:hidden}
+em{font-style:normal}.row{display:flex;align-items:center;gap:13px;height:100%;padding:0 11px}.row em{flex:1;white-space:nowrap}
+.cell{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:14px;font-size:12px}
+.note{position:absolute;display:flex;gap:9px;align-items:baseline;white-space:nowrap;padding:9px 18px 10px;border-radius:99px;background:rgba(12,10,18,.82);border:1px solid rgba(255,255,255,.14);font-size:15px}
+.note span{color:#c9c7d2}
+</style></head><body><div id="Stage"></div><div id="Keep" style="display:none"></div><script src="Kit.js"></script><script src="Scenes.js"></script><script>
+function Draw(Name, T) { const S = Scenes[Name], E = document.getElementById('Stage'); E.style.width = S.W + 'px'; E.style.height = S.H + 'px'; E.innerHTML = S.Draw(T % S.Length); return Promise.all([...E.querySelectorAll('img')].map(I => I.decode())).then(() => 1); }
+</script></body></html>
