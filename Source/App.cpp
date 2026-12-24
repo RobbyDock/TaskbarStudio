@@ -723,6 +723,30 @@ bool IsActionOn(int Id, const std::wstring& DeviceId)
     }
 }
 
+void AddMenuItem(MenuState& Menu, int Id, const wchar_t* Glyph, const std::wstring& Text, bool Toggle, DWORD Checked)
+{
+    if (Menu.ItemCount >= MaxMenuItems) return;
+    MenuEntry& Entry = Menu.Items[Menu.ItemCount++];
+    Entry.Id = Id;
+    Entry.Toggle = Toggle;
+    Entry.Checked = Checked;
+    wcsncpy_s(Entry.Glyph, Glyph, _TRUNCATE);
+    wcsncpy_s(Entry.Text, Text.c_str(), _TRUNCATE);
+}
+
+// One bit for each display where the action is on.
+DWORD GetCheckedDisplays(int Id, const std::vector<MonitorEntry>& Monitors)
+{
+    DWORD Checked = 0;
+    DWORD Bit = 1;
+    for (const MonitorEntry& Monitor : Monitors)
+    {
+        if (IsActionOn(Id, Monitor.DeviceId)) Checked |= Bit;
+        Bit <<= 1;
+    }
+    return Checked;
+}
+
 // Gives Explorer the items for the right-click menu.
 void ShareMenu()
 {
@@ -730,32 +754,19 @@ void ShareMenu()
     const std::vector<MonitorEntry> Monitors = GetMonitors();
     // Reading the sound state can be slow, so it happens before the menu is marked as incomplete.
     static MenuState Next;
-    Next = {};
+    ZeroMemory(&Next, sizeof(Next));
     Next.Locked = IsLocked();
     Next.MonitorCount = static_cast<DWORD>(Monitors.size());
     for (size_t Index = 0; Index < Monitors.size(); Index++) Next.Monitors[Index] = reinterpret_cast<ULONGLONG>(Monitors[Index].Handle);
 
-    Next.ItemCount = 0;
-    const auto Add = [&](int Id, const wchar_t* Glyph, const std::wstring& Text, bool Toggle, DWORD Checked)
-    {
-        if (Next.ItemCount >= MaxMenuItems) return;
-        MenuEntry& Entry = Next.Items[Next.ItemCount++];
-        Entry.Id = Id;
-        Entry.Toggle = Toggle;
-        Entry.Checked = Checked;
-        wcsncpy_s(Entry.Glyph, Glyph, _TRUNCATE);
-        wcsncpy_s(Entry.Text, Text.c_str(), _TRUNCATE);
-    };
-    for (const Shortcut& Item : UserShortcuts.Read()) if (Item.InMenu) Add(FirstShortcut + Item.Id, L"\uE8A7", Item.Name, false, 0);
+    for (const Shortcut& Item : UserShortcuts.Read()) if (Item.InMenu) AddMenuItem(Next, FirstShortcut + Item.Id, L"\uE8A7", Item.Name, false, 0);
     for (const ActionGroup& Group : GetActionGroups())
     {
         for (const int Id : Group.Actions)
         {
             if (!IsActionInMenu(Id)) continue;
-            DWORD Checked = 0;
             const ActionInfo& Info = GetActionInfo(Id);
-            for (size_t Index = 0; Info.Toggle && Index < Monitors.size(); Index++) Checked |= IsActionOn(Id, Monitors[Index].DeviceId) ? 1u << Index : 0;
-            Add(Id, Info.Glyph, Info.Name, Info.Toggle, Checked);
+            AddMenuItem(Next, Id, Info.Glyph, Info.Name, Info.Toggle, Info.Toggle ? GetCheckedDisplays(Id, Monitors) : 0);
         }
     }
     SharedMenu->Version = 0;
