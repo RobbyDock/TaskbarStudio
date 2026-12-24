@@ -7,10 +7,15 @@ namespace
 {
 // Windows can start the panels after the app. The add-on must be there before one opens for the first time.
 constexpr UINT WatchInterval = 2000;
+// The first click on a clock can start the calendar, which asks for the edge soon after.
+constexpr UINT ClickInterval = 15;
+constexpr ULONGLONG ClickTime = 4000;
 
 HMODULE AddOn;
 HWND QuickSettings;
 HWND Calendar;
+UINT_PTR WatchTimer;
+ULONGLONG LastClick;
 // The connected threads. Windows removes a hook when its thread ends.
 std::map<DWORD, HHOOK> Hooks;
 
@@ -49,17 +54,22 @@ void Connect(HWND Window)
 void CALLBACK FindPanels(HWND, UINT, UINT_PTR, DWORD)
 {
     if (!IsWindow(QuickSettings)) Connect(FindWindowW(QuickSettingsClass, nullptr));
-    if (IsWindow(Calendar)) return;
-    for (HWND Window = nullptr; (Window = FindWindowExW(nullptr, Window, CalendarClass, nullptr)) != nullptr;) Connect(Window);
+    if (!IsWindow(Calendar)) for (HWND Window = nullptr; (Window = FindWindowExW(nullptr, Window, CalendarClass, nullptr)) != nullptr;) Connect(Window);
+    const bool Clicked = !IsWindow(Calendar) && GetTickCount64() - LastClick < ClickTime;
+    WatchTimer = SetTimer(nullptr, WatchTimer, Clicked ? ClickInterval : WatchInterval, FindPanels);
 }
 
-void CALLBACK OnFocus(HWINEVENTHOOK, DWORD, HWND Window, LONG, LONG, DWORD, DWORD) { if (Window) Connect(Window); }
+void CALLBACK OnFocus(HWINEVENTHOOK, DWORD, HWND Window, LONG, LONG, DWORD, DWORD)
+{
+    if (!Window || !IsTaskbar(Window)) return;
+    LastClick = GetTickCount64();
+    if (!IsWindow(Calendar)) FindPanels(nullptr, 0, 0, 0);
+}
 }
 
 void ConnectPanels(HMODULE Module)
 {
     AddOn = Module;
     FindPanels(nullptr, 0, 0, 0);
-    SetTimer(nullptr, 0, WatchInterval, FindPanels);
     SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnFocus, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 }

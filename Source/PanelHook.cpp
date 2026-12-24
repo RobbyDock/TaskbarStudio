@@ -7,40 +7,42 @@ namespace
 {
 decltype(&RegGetValueW) OriginalRegGetValue;
 
-BOOL CALLBACK FindPanel(HWND Window, LPARAM Panel)
+struct PanelSearch
 {
+    HWND Shown;
+    bool QuickSettings;
+};
+
+BOOL CALLBACK FindPanel(HWND Window, LPARAM Context)
+{
+    auto Search = reinterpret_cast<PanelSearch*>(Context);
     wchar_t Name[64] = L"";
     GetClassNameW(Window, Name, ARRAYSIZE(Name));
-    if (wcscmp(Name, QuickSettingsClass) != 0 && wcscmp(Name, CalendarClass) != 0) return TRUE;
-    *reinterpret_cast<HWND*>(Panel) = Window;
-    return FALSE;
-}
+    const bool QuickSettings = wcscmp(Name, QuickSettingsClass) == 0;
+    if (!QuickSettings && wcscmp(Name, CalendarClass) != 0) return TRUE;
+    if (QuickSettings) Search->QuickSettings = true;
 
-bool IsShown(HWND Window)
-{
+    // Some windows of these processes are only one pixel in size.
+    RECT Area = {};
     DWORD Cloaked = 0;
+    GetWindowRect(Window, &Area);
     DwmGetWindowAttribute(Window, DWMWA_CLOAKED, &Cloaked, sizeof(Cloaked));
-    return IsWindowVisible(Window) && !Cloaked;
+    if (IsWindowVisible(Window) && !Cloaked && Area.right - Area.left > 1) Search->Shown = Window;
+    return TRUE;
 }
 
 bool FindPanelEdge(DWORD& Edge)
 {
-    HWND Panel = nullptr;
-    EnumThreadWindows(GetCurrentThreadId(), FindPanel, reinterpret_cast<LPARAM>(&Panel));
-    if (!Panel) return false;
-    wchar_t Name[64] = L"";
-    GetClassNameW(Panel, Name, ARRAYSIZE(Name));
-    const bool QuickSettings = wcscmp(Name, QuickSettingsClass) == 0;
-    if (QuickSettings && ReadOpeningEdge(QuickSettingsEdge, Edge)) return true;
-    if (IsShown(Panel)) return FindTaskbarEdge(MonitorFromWindow(Panel, MONITOR_DEFAULTTONEAREST), Edge);
+    PanelSearch Search = {};
+    EnumThreadWindows(GetCurrentThreadId(), FindPanel, reinterpret_cast<LPARAM>(&Search));
+    if (Search.QuickSettings && ReadOpeningEdge(QuickSettingsEdge, Edge)) return true;
+    if (Search.Shown) return FindTaskbarEdge(MonitorFromWindow(Search.Shown, MONITOR_DEFAULTTONEAREST), Edge);
     // Without the app the quick settings open at the main taskbar.
-    if (QuickSettings) return false;
+    if (Search.QuickSettings) return false;
 
-    // The calendar opens where the user clicked.
+    // The calendar opens on the display with the mouse pointer. The first time it asks before it has a window.
     POINT Cursor;
-    if (!GetCursorPos(&Cursor)) return false;
-    const HWND Taskbar = GetAncestor(WindowFromPoint(Cursor), GA_ROOT);
-    return FindTaskbarEdge(MonitorFromWindow(Taskbar && IsTaskbar(Taskbar) ? Taskbar : Panel, MONITOR_DEFAULTTONEAREST), Edge);
+    return GetCursorPos(&Cursor) && FindTaskbarEdge(MonitorFromPoint(Cursor, MONITOR_DEFAULTTONEAREST), Edge);
 }
 
 LSTATUS WINAPI RegGetValueHook(HKEY Key, LPCWSTR SubKey, LPCWSTR Value, DWORD Flags, LPDWORD Type, PVOID Data, LPDWORD Size)
